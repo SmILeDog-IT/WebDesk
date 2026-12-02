@@ -1,0 +1,56 @@
+name: Windows build
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Compile
+        shell: pwsh
+        run: ./Build.ps1
+      - name: Package Windows x64
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+            ./Package.ps1 -ExpectedTag $env:GITHUB_REF_NAME
+          } else {
+            ./Package.ps1
+          }
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: WebDesk-windows-x64
+          path: dist/WebDesk-v*-windows-x64.zip*
+          if-no-files-found: error
+
+  release:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: WebDesk-windows-x64
+          path: dist
+      - name: Verify packaged checksum
+        working-directory: dist
+        run: sha256sum --check -- *.sha256
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/*.zip dist/*.sha256 \
+            --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "WebDesk $GITHUB_REF_NAME" --generate-notes

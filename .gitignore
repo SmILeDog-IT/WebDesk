@@ -1,0 +1,11 @@
+/bin/
+/dist/
+/obj/
+/.vs/
+/Profile/
+/websites.xml
+/websites.txt
+/last-group.txt
+*.user
+*.suo
+*.tmp
