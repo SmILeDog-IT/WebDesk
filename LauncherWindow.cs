@@ -25,8 +25,10 @@ internal sealed class LauncherWindow : Form
     private readonly ToolStripButton forward = new ToolStripButton("→") { ToolTipText = "前进", Enabled = false };
     private readonly ToolStripButton reload = new ToolStripButton("↻") { ToolTipText = "刷新", Enabled = false };
     private readonly ToolStripTextBox address = new ToolStripTextBox { ReadOnly = true, AutoSize = false };
+    private readonly ToolStripButton memory = new ToolStripButton("内存占用") { Alignment = ToolStripItemAlignment.Right };
     private readonly Panel emptyState = new Panel { Dock = DockStyle.Fill, BackColor = Color.White };
     private Task<CoreWebView2Environment> browserEnvironment;
+    private WebsiteMemoryWindow memoryWindow;
     private readonly ToolStripComboBox groupFilter = new ToolStripComboBox {
         DropDownStyle = ComboBoxStyle.DropDownList, AutoSize = false, Width = 132
     };
@@ -51,6 +53,7 @@ internal sealed class LauncherWindow : Form
 
         var settings = new ToolStripButton("网址设置") { Alignment = ToolStripItemAlignment.Right };
         settings.Click += EditSites;
+        memory.Click += ShowMemory;
         back.Click += (sender, e) => CurrentPage.Browser.CoreWebView2.GoBack();
         forward.Click += (sender, e) => CurrentPage.Browser.CoreWebView2.GoForward();
         reload.Click += (sender, e) => ReloadCurrentPage();
@@ -63,7 +66,7 @@ internal sealed class LauncherWindow : Form
         };
         address.ToolTipText = "当前网页地址";
         toolbar.Items.AddRange(new ToolStripItem[] {
-            back, forward, reload, new ToolStripSeparator(), groupFilter, settings, address
+            back, forward, reload, new ToolStripSeparator(), groupFilter, settings, memory, address
         });
         toolbar.SizeChanged += (sender, e) => FitAddress();
         toolbar.HandleCreated += (sender, e) => FitAddress();
@@ -89,7 +92,29 @@ internal sealed class LauncherWindow : Form
 
     private void FitAddress()
     {
-        address.Width = Math.Max(90, toolbar.Width - groupFilter.Width - 238);
+        address.Width = Math.Max(90, toolbar.Width - groupFilter.Width - memory.GetPreferredSize(Size.Empty).Width - 238);
+    }
+
+    private void ShowMemory(object sender, EventArgs e)
+    {
+        if (memoryWindow != null)
+        {
+            if (memoryWindow.WindowState == FormWindowState.Minimized) memoryWindow.WindowState = FormWindowState.Normal;
+            memoryWindow.Activate();
+            return;
+        }
+
+        memoryWindow = new WebsiteMemoryWindow(
+            () => tabs.TabPages.Cast<WebPage>().Select(page => new WebsiteMemoryWindow.Page(
+                page.DisplayName, page.Home.AbsoluteUri, page.Browser.CoreWebView2)).ToArray(),
+            () => browserEnvironment != null && browserEnvironment.Status == TaskStatus.RanToCompletion
+                ? browserEnvironment.Result : null)
+        {
+            Font = Font,
+            Icon = Icon
+        };
+        memoryWindow.FormClosed += (window, args) => memoryWindow = null;
+        memoryWindow.Show(this);
     }
 
     private void SetUpEmptyState()
@@ -252,6 +277,7 @@ internal sealed class LauncherWindow : Form
 
         foreach (WebPage page in newPages) OpenPage(page);
         UpdateNavigation();
+        if (memoryWindow != null) memoryWindow.PagesChanged();
     }
 
 
@@ -337,6 +363,7 @@ internal sealed class LauncherWindow : Form
         if (!e.Cancel && !exitRequested && e.CloseReason == CloseReason.UserClosing)
         {
             e.Cancel = true;
+            if (memoryWindow != null) memoryWindow.Close();
             trayIcon.Visible = true;
             Hide();
         }
@@ -377,6 +404,7 @@ internal sealed class LauncherWindow : Form
             TextAlign = ContentAlignment.MiddleCenter, Dock = DockStyle.Fill, Text = "正在打开…"
         };
         internal bool Opening;
+        internal string DisplayName { get; private set; }
         private string siteName;
         private string pageTitle;
 
@@ -400,6 +428,7 @@ internal sealed class LauncherWindow : Form
             pageTitle = documentTitle;
             string label = siteName;
             if (label.Length == 0) label = string.IsNullOrWhiteSpace(pageTitle) ? Home.Authority : pageTitle;
+            DisplayName = label;
             Text = label.Length > 32 ? label.Substring(0, 31) + "…" : label;
             ToolTipText = label + Environment.NewLine + Home.AbsoluteUri;
         }

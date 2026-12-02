@@ -77,7 +77,7 @@ fetch(url, { signal: AbortSignal.timeout(15000) })
     foreach ($name in $resources.Keys) {
         $compilerArgs += "/resource:$(Join-Path $temporary $name),$name"
     }
-    foreach ($name in @('Program.cs', 'LauncherWindow.cs', 'WebsiteCatalog.cs', 'WebsiteSettings.cs')) {
+    foreach ($name in @('Program.cs', 'LauncherWindow.cs', 'WebsiteCatalog.cs', 'WebsiteSettings.cs', 'WebsiteMemoryWindow.cs')) {
         $compilerArgs += (Join-Path $PSScriptRoot $name)
     }
 
